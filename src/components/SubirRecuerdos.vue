@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
+import { subirACloudinary } from '../lib/cloudinary'
 
 const props = defineProps({
     visible: { type: Boolean, default: false },
@@ -65,35 +66,32 @@ async function subir() {
     let subidos = 0
 
     for (const [indice, archivo] of archivos.value.entries()) {
-        const extension = archivo.name.split('.').pop()?.toLowerCase() ?? 'bin'
-        const ruta = `${crypto.randomUUID()}.${extension}`
-        const tipo = archivo.type.startsWith('video') ? 'video' : 'foto'
+        try {
+            const subido = await subirACloudinary(archivo, (parcial) => {
+                progreso.value = Math.round(
+                    ((indice + parcial / 100) / archivos.value.length) * 100,
+                )
+            })
 
-        const { error: errorSubida } = await supabase.storage
-            .from('recuerdos')
-            .upload(ruta, archivo, { contentType: archivo.type, upsert: false })
+            const tipo = subido.resource_type === 'video' ? 'video' : 'foto'
 
-        if (errorSubida) {
-            error.value = `No se pudo subir "${archivo.name}": ${errorSubida.message}`
-            continue
+            const { error: errorFila } = await supabase.from('recuerdos').insert({
+                tipo,
+                titulo: titulo.value.trim() || archivo.name.replace(/\.[^.]+$/, ''),
+                fecha: fecha.value || null,
+                archivo: subido.public_id,
+                subido_por: usuario.user.id,
+            })
+
+            if (errorFila) {
+                error.value = `No se pudo guardar "${archivo.name}": ${errorFila.message}`
+                continue
+            }
+
+            subidos++
+        } catch (fallo) {
+            error.value = `No se pudo subir "${archivo.name}": ${fallo.message}`
         }
-
-        const { error: errorFila } = await supabase.from('recuerdos').insert({
-            tipo,
-            titulo: titulo.value.trim() || archivo.name.replace(/\.[^.]+$/, ''),
-            fecha: fecha.value || null,
-            archivo: ruta,
-            subido_por: usuario.user.id,
-        })
-
-        if (errorFila) {
-            error.value = `No se pudo guardar "${archivo.name}": ${errorFila.message}`
-            await supabase.storage.from('recuerdos').remove([ruta])
-            continue
-        }
-
-        subidos++
-        progreso.value = Math.round(((indice + 1) / archivos.value.length) * 100)
     }
 
     subiendo.value = false
@@ -121,7 +119,7 @@ async function subir() {
                     <div>
                         <h2 class="font-serif text-2xl font-light">Añadir recuerdos</h2>
                         <p class="mt-1 text-xs text-white/40">
-                            Fotos y vídeos de hasta 120 s.
+                            Fotos y vídeos. Los vídeos, mejor cortos.
                         </p>
                     </div>
                     <button

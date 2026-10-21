@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { supabase } from '../lib/supabase'
+import { urlCompleta, urlMiniatura } from '../lib/cloudinary'
 import SubirRecuerdos from '../components/SubirRecuerdos.vue'
 
 const props = defineProps({
@@ -10,7 +11,6 @@ const props = defineProps({
 const emit = defineEmits(['volver'])
 
 const recuerdos = ref([])
-const urls = ref({})
 const cargando = ref(true)
 const error = ref('')
 const modalAbierto = ref(false)
@@ -38,22 +38,7 @@ async function cargar() {
     }
 
     recuerdos.value = data ?? []
-    await firmar(recuerdos.value)
     cargando.value = false
-}
-
-async function firmar(lista) {
-    const rutas = lista.map((r) => r.archivo)
-    if (!rutas.length) return
-
-    const { data } = await supabase.storage.from('recuerdos').createSignedUrls(rutas, 3600)
-    const mapa = { ...urls.value }
-
-    for (const item of data ?? []) {
-        if (item.signedUrl) mapa[item.path] = item.signedUrl
-    }
-
-    urls.value = mapa
 }
 
 function abrir(recuerdo) {
@@ -132,23 +117,20 @@ function formatearFecha(valor) {
                     @click="abrir(recuerdo)"
                 >
                     <img
-                        v-if="recuerdo.tipo === 'foto' && urls[recuerdo.archivo]"
-                        :src="urls[recuerdo.archivo]"
+                        v-if="recuerdo.tipo === 'foto'"
+                        :src="urlMiniatura(recuerdo.archivo, 'foto')"
                         :alt="recuerdo.titulo"
                         loading="lazy"
                         class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
 
-                    <video
-                        v-else-if="recuerdo.tipo === 'video' && urls[recuerdo.archivo]"
-                        :src="urls[recuerdo.archivo]"
-                        preload="metadata"
-                        muted
-                        playsinline
+                    <img
+                        v-else
+                        :src="urlMiniatura(recuerdo.archivo, 'video')"
+                        :alt="recuerdo.titulo"
+                        loading="lazy"
                         class="h-full w-full object-cover"
-                    ></video>
-
-                    <div v-else class="h-full w-full animate-pulse bg-white/5"></div>
+                    />
 
                     <span
                         v-if="recuerdo.tipo === 'video'"
@@ -202,13 +184,14 @@ function formatearFecha(valor) {
                 <div class="flex flex-1 items-center justify-center overflow-hidden px-4 pb-8">
                     <img
                         v-if="seleccionado.tipo === 'foto'"
-                        :src="urls[seleccionado.archivo]"
+                        :src="urlCompleta(seleccionado.archivo, 'foto')"
                         :alt="seleccionado.titulo"
                         class="max-h-full max-w-full rounded-lg object-contain"
                     />
                     <video
                         v-else
-                        :src="urls[seleccionado.archivo]"
+                        :src="urlCompleta(seleccionado.archivo, 'video')"
+                        :poster="urlMiniatura(seleccionado.archivo, 'video')"
                         controls
                         autoplay
                         playsinline
