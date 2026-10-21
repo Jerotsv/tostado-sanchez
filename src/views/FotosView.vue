@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { supabase } from '../lib/supabase'
 import { urlCompleta, urlMiniatura } from '../lib/cloudinary'
 import SubirRecuerdos from '../components/SubirRecuerdos.vue'
@@ -15,23 +15,26 @@ const cargando = ref(true)
 const error = ref('')
 const modalAbierto = ref(false)
 const seleccionado = ref(null)
-const usuarioId = ref(null)
 const esAdmin = ref(false)
 const borrando = ref(false)
+const modoSeleccion = ref(false)
+const seleccionados = ref([])
+const confirmacion = ref(null)
 
 const titulo = props.tipo === 'video' ? 'Vídeos' : 'Fotos'
+const cantidadSeleccionada = computed(() => seleccionados.value.length)
 
 onMounted(preparar)
 
 async function preparar() {
     const { data } = await supabase.auth.getSession()
-    usuarioId.value = data.session?.user?.id ?? null
+    const id = data.session?.user?.id
 
-    if (usuarioId.value) {
+    if (id) {
         const { data: perfil } = await supabase
             .from('profiles')
             .select('rol')
-            .eq('id', usuarioId.value)
+            .eq('id', id)
             .maybeSingle()
 
         esAdmin.value = perfil?.rol === 'admin'
@@ -40,13 +43,32 @@ async function preparar() {
     await cargar()
 }
 
-function puedeBorrar(recuerdo) {
-    return esAdmin.value || (!!usuarioId.value && recuerdo.subido_por === usuarioId.value)
+function abrir(recuerdo) {
+    if (modoSeleccion.value) {
+        alternarSeleccion(recuerdo.id)
+        return
+    }
+    seleccionado.value = recuerdo
 }
 
-async function borrar(recuerdo) {
-    if (borrando.value) return
-    if (!window.confirm(`¿Borrar "${recuerdo.titulo}" para siempre?`)) return
+function alternarSeleccion(id) {
+    seleccionados.value = seleccionados.value.includes(id)
+        ? seleccionados.value.filter((valor) => valor !== id)
+        : [...seleccionados.value, id]
+}
+
+function alternarModo() {
+    modoSeleccion.value = !modoSeleccion.value
+    seleccionados.value = []
+}
+
+function pedirBorrado(ids) {
+    if (!ids.length || borrando.value) return
+    confirmacion.value = ids
+}
+
+async function confirmarBorrado() {
+    if (!confirmacion.value?.length || borrando.value) return
 
     borrando.value = true
     error.value = ''
@@ -67,16 +89,23 @@ async function borrar(recuerdo) {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({ id: recuerdo.id }),
+            body: JSON.stringify({ ids: confirmacion.value }),
         })
 
         const resultado = await respuesta.json()
 
-        if (!respuesta.ok) {
-            throw new Error(resultado.error ?? 'No se pudo borrar.')
+        if (!respuesta.ok && !resultado.borrados) {
+            throw new Error(resultado.error ?? resultado.errores?.[0] ?? 'No se pudo borrar.')
         }
 
+        if (resultado.errores?.length) {
+            error.value = resultado.errores[0]
+        }
+
+        confirmacion.value = null
         seleccionado.value = null
+        seleccionados.value = []
+        modoSeleccion.value = false
         await cargar()
     } catch (fallo) {
         error.value = fallo.message
@@ -106,10 +135,6 @@ async function cargar() {
     cargando.value = false
 }
 
-function abrir(recuerdo) {
-    seleccionado.value = recuerdo
-}
-
 function formatearFecha(valor) {
     if (!valor) return ''
     const [anio, mes, dia] = valor.split('-')
@@ -137,16 +162,40 @@ function formatearFecha(valor) {
 
             <h1 class="font-serif text-xl font-light sm:text-2xl">{{ titulo }}</h1>
 
-            <button
-                type="button"
-                class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night"
-                @click="modalAbierto = true"
-            >
-                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-                </svg>
-                Añadir
-            </button>
+            <div class="flex items-center gap-3">
+                <button
+                    v-if="esAdmin"
+                    type="button"
+                    class="hidden rounded-full border border-white/25 px-4 py-2 text-[10px] uppercase tracking-[0.25em] transition-all sm:block"
+                    :class="modoSeleccion ? 'bg-white text-night' : 'bg-white/5 text-white/70 hover:bg-white hover:text-night'"
+                    @click="alternarModo"
+                >
+                    {{ modoSeleccion ? 'Cancelar' : 'Seleccionar' }}
+                </button>
+
+                <button
+                    v-if="esAdmin && cantidadSeleccionada"
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-rojo/50 bg-rojo/15 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-rojo/90 transition-all hover:bg-rojo hover:text-white"
+                    @click="pedirBorrado([...seleccionados])"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Borrar ({{ cantidadSeleccionada }})
+                </button>
+
+                <button
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night"
+                    @click="modalAbierto = true"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                    </svg>
+                    Añadir
+                </button>
+            </div>
         </header>
 
         <div class="px-4 py-8 sm:px-10 sm:py-10">
@@ -174,12 +223,17 @@ function formatearFecha(valor) {
                 v-else
                 class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
             >
-                <button
+                <div
                     v-for="recuerdo in recuerdos"
                     :key="recuerdo.id"
-                    type="button"
-                    class="group relative aspect-square overflow-hidden rounded-2xl border border-white/10 bg-white/5"
+                    role="button"
+                    tabindex="0"
+                    class="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border bg-white/5 transition-colors"
+                    :class="seleccionados.includes(recuerdo.id)
+                        ? 'border-white/70'
+                        : 'border-white/10'"
                     @click="abrir(recuerdo)"
+                    @keydown.enter.prevent="abrir(recuerdo)"
                 >
                     <img
                         v-if="recuerdo.tipo === 'foto'"
@@ -209,14 +263,36 @@ function formatearFecha(valor) {
                     </span>
 
                     <span
-                        class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-night/95 to-transparent px-3 pt-6 pb-2 text-left opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                        v-if="esAdmin && (modoSeleccion || seleccionados.includes(recuerdo.id))"
+                        class="absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-full border border-white/50 transition-colors"
+                        :class="seleccionados.includes(recuerdo.id) ? 'bg-white text-night' : 'bg-night/60 text-transparent'"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </span>
+
+                    <button
+                        v-if="esAdmin && !modoSeleccion"
+                        type="button"
+                        class="absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-night/70 text-white/70 opacity-100 backdrop-blur-sm transition-all hover:border-rojo/60 hover:bg-rojo hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
+                        aria-label="Borrar"
+                        @click.stop="pedirBorrado([recuerdo.id])"
+                    >
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </button>
+
+                    <span
+                        class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-night/95 to-transparent px-3 pt-6 pb-2 text-left opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                     >
                         <span class="block truncate text-[11px] text-white/90">{{ recuerdo.titulo }}</span>
                         <span class="block text-[9px] uppercase tracking-[0.2em] text-white/40">
                             {{ formatearFecha(recuerdo.fecha) || 'Sin fecha' }}
                         </span>
                     </span>
-                </button>
+                </div>
             </div>
         </div>
 
@@ -236,12 +312,12 @@ function formatearFecha(valor) {
                     </div>
                     <div class="flex shrink-0 items-center gap-5">
                         <button
-                            v-if="puedeBorrar(seleccionado)"
+                            v-if="esAdmin"
                             type="button"
                             class="text-white/50 transition-colors hover:text-rojo disabled:opacity-40"
                             aria-label="Borrar"
                             :disabled="borrando"
-                            @click="borrar(seleccionado)"
+                            @click="pedirBorrado([seleccionado.id])"
                         >
                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                                 <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
@@ -276,6 +352,48 @@ function formatearFecha(valor) {
                         playsinline
                         class="max-h-full max-w-full rounded-lg"
                     ></video>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Confirmar borrado -->
+        <Teleport to="body">
+            <div
+                v-if="confirmacion"
+                class="fixed inset-0 z-60 flex items-center justify-center bg-night/85 p-4 backdrop-blur-sm"
+                @click.self="!borrando && (confirmacion = null)"
+            >
+                <div class="w-full max-w-sm rounded-3xl border border-white/15 bg-[#0d141d] p-7 text-center">
+                    <span
+                        class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-rojo/40 bg-rojo/10 text-rojo/90"
+                    >
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </span>
+
+                    <h2 class="mt-5 font-serif text-xl font-light text-white/90">
+                        {{ confirmacion.length === 1 ? '¿Borrar este recuerdo?' : `¿Borrar ${confirmacion.length} recuerdos?` }}
+                    </h2>
+
+                    <div class="mt-7 flex items-center justify-center gap-3">
+                        <button
+                            type="button"
+                            class="rounded-xl px-5 py-2.5 text-[10px] uppercase tracking-[0.3em] text-white/50 transition-colors hover:text-white"
+                            :disabled="borrando"
+                            @click="confirmacion = null"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl border border-rojo/50 bg-rojo/20 px-5 py-2.5 text-[10px] uppercase tracking-[0.3em] text-white transition-all hover:bg-rojo disabled:opacity-40"
+                            :disabled="borrando"
+                            @click="confirmarBorrado"
+                        >
+                            {{ borrando ? 'Borrando…' : 'Borrar' }}
+                        </button>
+                    </div>
                 </div>
             </div>
         </Teleport>

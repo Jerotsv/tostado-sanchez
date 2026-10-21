@@ -156,7 +156,7 @@ create policy "recuerdos: editar" on public.recuerdos
 drop policy if exists "recuerdos: borrar" on public.recuerdos;
 create policy "recuerdos: borrar" on public.recuerdos
     for delete to authenticated
-    using (subido_por = auth.uid() or public.es_admin());
+    using (public.es_admin());
 
 -- ---------- 5. Relaciones ----------
 create table if not exists public.recuerdo_personas (
