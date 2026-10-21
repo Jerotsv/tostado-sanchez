@@ -1,0 +1,13 @@
+name: Deploy a Netlify
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Avisar a Netlify
+        run: curl -s -X POST -d '{}' https://api.netlify.com/build_hooks/6ad8e09a2f59ae28095228e6
