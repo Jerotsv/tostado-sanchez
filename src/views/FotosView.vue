@@ -15,10 +15,75 @@ const cargando = ref(true)
 const error = ref('')
 const modalAbierto = ref(false)
 const seleccionado = ref(null)
+const usuarioId = ref(null)
+const esAdmin = ref(false)
+const borrando = ref(false)
 
 const titulo = props.tipo === 'video' ? 'Vídeos' : 'Fotos'
 
-onMounted(cargar)
+onMounted(preparar)
+
+async function preparar() {
+    const { data } = await supabase.auth.getSession()
+    usuarioId.value = data.session?.user?.id ?? null
+
+    if (usuarioId.value) {
+        const { data: perfil } = await supabase
+            .from('profiles')
+            .select('rol')
+            .eq('id', usuarioId.value)
+            .maybeSingle()
+
+        esAdmin.value = perfil?.rol === 'admin'
+    }
+
+    await cargar()
+}
+
+function puedeBorrar(recuerdo) {
+    return esAdmin.value || (!!usuarioId.value && recuerdo.subido_por === usuarioId.value)
+}
+
+async function borrar(recuerdo) {
+    if (borrando.value) return
+    if (!window.confirm(`¿Borrar "${recuerdo.titulo}" para siempre?`)) return
+
+    borrando.value = true
+    error.value = ''
+
+    const { data: sesion } = await supabase.auth.getSession()
+    const token = sesion.session?.access_token
+
+    if (!token) {
+        error.value = 'La sesión ha caducado. Vuelve a entrar.'
+        borrando.value = false
+        return
+    }
+
+    try {
+        const respuesta = await fetch('/api/borrar', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ id: recuerdo.id }),
+        })
+
+        const resultado = await respuesta.json()
+
+        if (!respuesta.ok) {
+            throw new Error(resultado.error ?? 'No se pudo borrar.')
+        }
+
+        seleccionado.value = null
+        await cargar()
+    } catch (fallo) {
+        error.value = fallo.message
+    } finally {
+        borrando.value = false
+    }
+}
 
 async function cargar() {
     cargando.value = true
@@ -169,16 +234,30 @@ function formatearFecha(valor) {
                             {{ formatearFecha(seleccionado.fecha) || 'Sin fecha' }}
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        class="shrink-0 text-white/50 transition-colors hover:text-white"
-                        aria-label="Cerrar"
-                        @click="seleccionado = null"
-                    >
-                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                            <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
-                        </svg>
-                    </button>
+                    <div class="flex shrink-0 items-center gap-5">
+                        <button
+                            v-if="puedeBorrar(seleccionado)"
+                            type="button"
+                            class="text-white/50 transition-colors hover:text-rojo disabled:opacity-40"
+                            aria-label="Borrar"
+                            :disabled="borrando"
+                            @click="borrar(seleccionado)"
+                        >
+                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            class="text-white/50 transition-colors hover:text-white"
+                            aria-label="Cerrar"
+                            @click="seleccionado = null"
+                        >
+                            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="flex flex-1 items-center justify-center overflow-hidden px-4 pb-8">
