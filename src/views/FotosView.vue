@@ -3,12 +3,15 @@ import { computed, onMounted, ref } from 'vue'
 import { supabase } from '../lib/supabase'
 import { urlCompleta, urlMiniatura } from '../lib/cloudinary'
 import SubirRecuerdos from '../components/SubirRecuerdos.vue'
+import Cabecera from '../components/Cabecera.vue'
 
 const props = defineProps({
     tipo: { type: String, default: 'foto' },
+    nombre: { type: String, default: '' },
+    email: { type: String, default: '' },
 })
 
-const emit = defineEmits(['volver'])
+const emit = defineEmits(['navegar'])
 
 const recuerdos = ref([])
 const cargando = ref(true)
@@ -21,7 +24,7 @@ const modoSeleccion = ref(false)
 const seleccionados = ref([])
 const confirmacion = ref(null)
 
-const titulo = props.tipo === 'video' ? 'Vídeos' : 'Fotos'
+const fondo = computed(() => (props.tipo === 'video' ? '/videos.jpg' : '/fotos.jpg'))
 const cantidadSeleccionada = computed(() => seleccionados.value.length)
 
 onMounted(preparar)
@@ -144,25 +147,21 @@ function formatearFecha(valor) {
 </script>
 
 <template>
-    <main class="min-h-screen bg-night">
-        <!-- Cabecera -->
-        <header
-            class="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-white/10 bg-night/80 px-6 py-5 backdrop-blur-md sm:px-10"
+    <main class="min-h-screen">
+        <!-- Fondo de la página (public/fotos.jpg o public/videos.jpg) -->
+        <div
+            class="pointer-events-none fixed inset-0 -z-20 bg-ink bg-cover bg-center bg-no-repeat"
+            :style="{ backgroundImage: `url('${fondo}')` }"
+        ></div>
+        <div class="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-night/80 via-night/85 to-night"></div>
+
+        <Cabecera
+            :email="email"
+            :nombre="nombre"
+            :vista="tipo === 'video' ? 'videos' : 'fotos'"
+            @navegar="emit('navegar', $event)"
         >
-            <button
-                type="button"
-                class="flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-white/50 transition-colors hover:text-white"
-                @click="emit('volver')"
-            >
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                Inicio
-            </button>
-
-            <h1 class="font-serif text-xl font-light sm:text-2xl">{{ titulo }}</h1>
-
-            <div class="flex items-center gap-3">
+            <template #acciones>
                 <button
                     v-if="esAdmin"
                     type="button"
@@ -195,8 +194,8 @@ function formatearFecha(valor) {
                     </svg>
                     Añadir
                 </button>
-            </div>
-        </header>
+            </template>
+        </Cabecera>
 
         <div class="px-4 py-8 sm:px-10 sm:py-10">
             <p v-if="error" class="mb-6 rounded-xl border border-rojo/30 bg-rojo/10 px-4 py-3 text-sm text-rojo/90">

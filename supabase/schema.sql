@@ -212,3 +212,41 @@ drop policy if exists "recuerdos storage: borrar" on storage.objects;
 create policy "recuerdos storage: borrar" on storage.objects
     for delete to authenticated
     using (bucket_id = 'recuerdos' and (owner = auth.uid() or public.es_admin()));
+
+-- ---------- 7. Cartas e historias ----------
+create table if not exists public.cartas (
+    id uuid primary key default gen_random_uuid(),
+    tipo text not null default 'carta' check (tipo in ('carta', 'historia')),
+    titulo text not null default '',
+    autor text not null default '',
+    destinatario text not null default '',
+    fecha date,
+    contenido text not null default '',
+    escrito_por uuid references auth.users(id) on delete set null,
+    created_at timestamptz not null default now()
+);
+
+alter table public.cartas enable row level security;
+
+grant select, insert, update, delete on public.cartas to authenticated;
+
+drop policy if exists "cartas: leer" on public.cartas;
+create policy "cartas: leer" on public.cartas
+    for select to authenticated using (true);
+
+drop policy if exists "cartas: escribir" on public.cartas;
+create policy "cartas: escribir" on public.cartas
+    for insert to authenticated
+    with check (escrito_por = auth.uid());
+
+drop policy if exists "cartas: editar" on public.cartas;
+create policy "cartas: editar" on public.cartas
+    for update to authenticated
+    using (escrito_por = auth.uid() or public.es_admin())
+    with check (escrito_por = auth.uid() or public.es_admin());
+
+drop policy if exists "cartas: borrar" on public.cartas;
+create policy "cartas: borrar" on public.cartas
+    for delete to authenticated
+    using (escrito_por = auth.uid() or public.es_admin());
+

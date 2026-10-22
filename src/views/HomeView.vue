@@ -1,25 +1,38 @@
 <script setup>
-import { supabase } from '../lib/supabase'
+import { onMounted, onUnmounted, ref } from 'vue'
+import Cabecera from '../components/Cabecera.vue'
 
 defineProps({
     email: { type: String, default: '' },
+    nombre: { type: String, default: '' },
 })
 
 const emit = defineEmits(['navegar'])
 
 const fondo = '/japon.jpg'
 
-const enlaces = [
-    { texto: 'Inicio', vista: 'inicio' },
-    { texto: 'Fotos', vista: 'fotos' },
-    { texto: 'Videos', vista: 'videos' },
-    { texto: 'Cartas', vista: 'cartas' },
-    { texto: 'Historias', vista: 'historias' },
+const frases = [
+    'Incluso la persona más pequeña puede cambiar el curso del futuro.',
+    'Veo en vuestros ojos el mismo miedo que encogería mi propio corazón. Pudiera llegar el día en que el valor de los Hombres decayera, en que olvidáramos a nuestros compañeros y se rompieran los lazos de nuestra comunidad, pero hoy no es ese día…',
+    'Prefiero vivir toda una vida mortal a tu lado, que enfrentarme a todas las edades de este mundo solo.',
+    'No os diré no lloréis, pues no todas las lágrimas del mundo son amargas.',
+    'Te habría acompañado hasta el final, hasta los mismos fuegos de Mordor.',
+    'Lo único que podemos decidir es qué hacer con el tiempo que se nos ha dado.',
+    'Amigos míos, no debéis inclinaros ante nadie.',
 ]
 
-async function salir() {
-    await supabase.auth.signOut()
-}
+const indiceFrase = ref(0)
+let temporizador = null
+
+onMounted(() => {
+    temporizador = setInterval(() => {
+        indiceFrase.value = (indiceFrase.value + 1) % frases.length
+    }, 8000)
+})
+
+onUnmounted(() => {
+    if (temporizador) clearInterval(temporizador)
+})
 </script>
 
 <template>
@@ -51,43 +64,12 @@ async function salir() {
         ></div>
 
         <!-- Barra superior -->
-        <header
-            class="animate-rise relative z-20 flex items-center justify-between gap-6 px-6 pt-8 sm:px-12"
-        >
-            <span class="text-[10px] tracking-[0.45em] text-white/35">TS</span>
-
-            <nav
-                class="absolute left-1/2 hidden -translate-x-1/2 items-center gap-10 md:flex"
-            >
-                <button
-                    v-for="enlace in enlaces"
-                    :key="enlace.texto"
-                    type="button"
-                    class="text-[10px] uppercase tracking-[0.3em] text-white/65 transition-colors duration-300 hover:text-white"
-                    @click="emit('navegar', enlace.vista)"
-                >
-                    {{ enlace.texto }}
-                </button>
-            </nav>
-
-            <button
-                type="button"
-                class="flex flex-col gap-1.5 md:hidden"
-                aria-label="Abrir menú"
-            >
-                <span class="h-px w-6 bg-white/70"></span>
-                <span class="h-px w-6 bg-white/70"></span>
-            </button>
-
-            <button
-                type="button"
-                class="hidden text-[10px] uppercase tracking-[0.3em] text-white/45 transition-colors hover:text-white md:block"
-                :title="email"
-                @click="salir"
-            >
-                Salir
-            </button>
-        </header>
+        <Cabecera
+            :email="email"
+            :nombre="nombre"
+            vista="inicio"
+            @navegar="emit('navegar', $event)"
+        />
 
         <!-- Emblema central -->
         <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
@@ -102,11 +84,8 @@ async function salir() {
                 <div
                     class="relative flex h-40 w-40 flex-col items-center justify-center rounded-full border border-white/25 bg-white/5 backdrop-blur-md sm:h-48 sm:w-48"
                 >
-                    <span class="font-serif text-5xl leading-none text-white/90 sm:text-6xl">
-                        TS
-                    </span>
-                    <span class="mt-2 text-[8px] uppercase tracking-[0.4em] text-white/45">
-                        Familia
+                    <span class="kanji text-3xl leading-none text-white/90 sm:text-4xl">
+                        家族
                     </span>
                 </div>
             </div>
@@ -115,13 +94,6 @@ async function salir() {
         <!-- Texto inferior -->
         <div class="relative z-20 mt-auto px-6 pb-16 sm:px-12 sm:pb-20">
             <div class="mx-auto max-w-3xl text-center">
-                <p
-                    class="animate-rise mb-5 text-[10px] uppercase tracking-[0.5em] text-white/50"
-                    style="animation-delay: 0.25s"
-                >
-                    Tostado Sánchez
-                </p>
-
                 <h1
                     class="animate-rise font-serif text-4xl leading-[1.05] font-light sm:text-6xl lg:text-7xl"
                     style="animation-delay: 0.4s"
@@ -131,25 +103,19 @@ async function salir() {
                     <span class="italic text-white/80">contada en familia.</span>
                 </h1>
 
-                <p
-                    class="animate-rise mx-auto mt-7 max-w-xl text-sm leading-relaxed font-light text-white/60 sm:text-base"
+                <div
+                    class="animate-rise mx-auto mt-7 flex min-h-28 max-w-xl flex-col justify-center"
                     style="animation-delay: 0.7s"
                 >
-                    Un lugar tranquilo donde guardar las fotos, las cartas y los recuerdos
-                    que nos hacen ser quienes somos.
-                </p>
-
-                <button
-                    type="button"
-                    class="animate-rise mt-9 inline-flex items-center gap-3 rounded-full border border-white/25 bg-white/5 px-7 py-3 text-[10px] uppercase tracking-[0.3em] text-white/80 backdrop-blur-sm transition-all duration-300 hover:border-white/60 hover:bg-white hover:text-night"
-                    style="animation-delay: 0.85s"
-                    @click="emit('navegar', 'fotos')"
-                >
-                    Entrar
-                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                </button>
+                    <Transition name="frase" mode="out-in">
+                        <p
+                            :key="indiceFrase"
+                            class="text-sm leading-relaxed font-light text-white/60 sm:text-base"
+                        >
+                            {{ frases[indiceFrase] }}
+                        </p>
+                    </Transition>
+                </div>
             </div>
         </div>
 
@@ -161,3 +127,32 @@ async function salir() {
         </div>
     </main>
 </template>
+
+<style scoped>
+.kanji {
+    font-family:
+        'Yu Mincho',
+        'Hiragino Mincho ProN',
+        'Noto Serif JP',
+        'MS Mincho',
+        serif;
+    letter-spacing: 0.12em;
+}
+
+.frase-enter-active,
+.frase-leave-active {
+    transition:
+        opacity 0.6s ease,
+        transform 0.6s ease;
+}
+
+.frase-enter-from {
+    opacity: 0;
+    transform: translateY(6px);
+}
+
+.frase-leave-to {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+</style>
