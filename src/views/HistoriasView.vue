@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
+import { coincide, terminosDe } from '../lib/buscar'
 import EscribirHistoria from '../components/EscribirHistoria.vue'
 import Cabecera from '../components/Cabecera.vue'
+import Buscador from '../components/Buscador.vue'
 
 defineProps({
     nombre: { type: String, default: '' },
@@ -21,10 +23,29 @@ const usuarioId = ref(null)
 const abierto = ref(false)
 const confirmacion = ref(null)
 const borrando = ref(false)
+const busqueda = ref('')
+const modoSeleccion = ref(false)
+const seleccionados = ref([])
+const cantidadSeleccionada = computed(() => seleccionados.value.length)
+
+const visibles = computed(() => {
+    const terminos = terminosDe(busqueda.value)
+    if (!terminos.length) return historias.value
+
+    return historias.value.filter((historia) =>
+        coincide(terminos, [historia.titulo, historia.autor].join(' ')),
+    )
+})
 
 const indiceActual = computed(() =>
-    historias.value.findIndex((historia) => historia.id === actual.value?.id),
+    visibles.value.findIndex((historia) => historia.id === actual.value?.id),
 )
+
+watch(visibles, (lista) => {
+    if (!lista.some((historia) => historia.id === actual.value?.id)) {
+        actual.value = lista[0] ?? null
+    }
+})
 
 onMounted(preparar)
 
@@ -79,29 +100,42 @@ function formatearFecha(valor) {
 }
 
 function irA(indice) {
-    const total = historias.value.length
+    const total = visibles.value.length
     if (!total) return
-    actual.value = historias.value[(indice + total) % total]
+    actual.value = visibles.value[(indice + total) % total]
 }
 
 function puedeBorrar(historia) {
     return esAdmin.value || (!!usuarioId.value && historia.escrito_por === usuarioId.value)
 }
 
-function pedirBorrado(historia) {
-    if (borrando.value) return
-    confirmacion.value = historia
+function alternarSeleccion(id) {
+    seleccionados.value = seleccionados.value.includes(id)
+        ? seleccionados.value.filter((valor) => valor !== id)
+        : [...seleccionados.value, id]
+}
+
+function alternarModo() {
+    modoSeleccion.value = !modoSeleccion.value
+    seleccionados.value = []
+}
+
+function pedirBorrado(historiasSeleccionadas) {
+    if (borrando.value || !historiasSeleccionadas?.length) return
+    confirmacion.value = historiasSeleccionadas
 }
 
 async function confirmarBorrado() {
-    if (!confirmacion.value || borrando.value) return
+    if (!confirmacion.value?.length || borrando.value) return
 
     borrando.value = true
+
+    const ids = confirmacion.value.map((historia) => historia.id)
 
     const { error: fallo } = await supabase
         .from('cartas')
         .delete()
-        .eq('id', confirmacion.value.id)
+        .in('id', ids)
 
     borrando.value = false
 
@@ -112,6 +146,8 @@ async function confirmarBorrado() {
     }
 
     confirmacion.value = null
+    seleccionados.value = []
+    modoSeleccion.value = false
     actual.value = null
     await cargar()
 
@@ -122,6 +158,7 @@ async function confirmarBorrado() {
 
 function alGuardar() {
     abierto.value = true
+    busqueda.value = ''
     cargar()
 }
 </script>
@@ -143,14 +180,47 @@ function alGuardar() {
         >
             <template #acciones>
                 <button
+                    v-if="esAdmin"
                     type="button"
-                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night"
+                    class="flex items-center gap-2 rounded-full border border-white/25 px-3 py-2 text-[10px] uppercase tracking-[0.25em] transition-all sm:px-4"
+                    :class="modoSeleccion ? 'bg-white text-night' : 'bg-white/5 text-white/70 hover:bg-white hover:text-night'"
+                    :aria-label="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
+                    :title="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
+                    @click="alternarModo"
+                >
+                    <svg v-if="!modoSeleccion" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <path d="M5 5l14 14M19 5 5 19" stroke-linecap="round" />
+                    </svg>
+                    <span class="hidden sm:inline">{{ modoSeleccion ? 'Cancelar' : 'Seleccionar' }}</span>
+                </button>
+
+                <button
+                    v-if="esAdmin && cantidadSeleccionada"
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-rojo/50 bg-rojo/15 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-rojo/90 transition-all hover:bg-rojo hover:text-white sm:px-4"
+                    @click="pedirBorrado(historias.filter((historia) => seleccionados.includes(historia.id)))"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span class="hidden sm:inline">Borrar</span>
+                    ({{ cantidadSeleccionada }})
+                </button>
+
+                <button
+                    v-if="!modoSeleccion"
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night sm:px-4"
                     @click="escribiendo = true"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                         <path d="M4 20h4l10-10a2.8 2.8 0 10-4-4L4 16v4z" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    Escribir
+                    <span class="hidden sm:inline">Escribir</span>
                 </button>
             </template>
         </Cabecera>
@@ -217,13 +287,68 @@ function alGuardar() {
 
                     <!-- Libro abierto -->
                     <div v-else key="abierto">
-                <!-- Hojas en móvil -->
                 <div
                     v-if="historias.length"
+                    class="mx-auto mb-5 flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <Buscador v-model="busqueda" marcador="Buscar por título o autor…" />
+
+                    <p class="text-[10px] uppercase tracking-[0.3em] text-white/35">
+                        {{ visibles.length }} de {{ historias.length }} hojas
+                    </p>
+                </div>
+
+                <!-- Selección de hojas -->
+                <div
+                    v-if="modoSeleccion"
+                    class="mx-auto mb-5 max-w-5xl rounded-2xl border border-white/15 bg-night/85 p-4"
+                >
+                    <p class="text-[9px] uppercase tracking-[0.35em] text-white/40">Marca las hojas que quieras borrar</p>
+
+                    <p v-if="!visibles.length" class="mt-3 font-serif text-base italic text-white/45">
+                        Ninguna hoja coincide con la búsqueda.
+                    </p>
+
+                    <ul v-else class="mt-3 grid gap-2 sm:grid-cols-2">
+                        <li v-for="historia in visibles" :key="historia.id">
+                            <button
+                                type="button"
+                                class="flex w-full items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors"
+                                :class="seleccionados.includes(historia.id)
+                                    ? 'border-white/60 bg-white/10'
+                                    : 'border-white/10 hover:border-white/30'"
+                                @click="alternarSeleccion(historia.id)"
+                            >
+                                <span
+                                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors"
+                                    :class="seleccionados.includes(historia.id)
+                                        ? 'border-transparent bg-white text-night'
+                                        : 'border-white/40 text-transparent'"
+                                >
+                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </span>
+
+                                <span class="min-w-0 flex-1 truncate font-serif text-base text-white/80">
+                                    {{ historia.titulo }}
+                                </span>
+
+                                <span class="hidden shrink-0 text-[9px] uppercase tracking-[0.2em] text-white/35 sm:block">
+                                    {{ historia.autor || 'Anónimo' }}
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Hojas en móvil -->
+                <div
+                    v-if="visibles.length"
                     class="mb-4 flex gap-2 overflow-x-auto pb-1 md:hidden"
                 >
                     <button
-                        v-for="(historia, indice) in historias"
+                        v-for="(historia, indice) in visibles"
                         :key="historia.id"
                         type="button"
                         class="flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-[10px] uppercase tracking-[0.2em] transition-colors"
@@ -246,8 +371,8 @@ function alGuardar() {
                                 Nuestras historias
                             </h2>
 
-                            <ol v-if="historias.length" class="mt-7 space-y-3">
-                                <li v-for="(historia, indice) in historias" :key="historia.id">
+                            <ol v-if="visibles.length" class="mt-7 space-y-3">
+                                <li v-for="(historia, indice) in visibles" :key="historia.id">
                                     <button
                                         type="button"
                                         class="group flex w-full items-baseline gap-2 text-left"
@@ -270,7 +395,7 @@ function alGuardar() {
                             </ol>
 
                             <p v-else class="mt-7 font-serif text-lg italic text-[#8a7a5f]">
-                                Todavía no hay hojas.
+                                {{ busqueda ? 'Ninguna hoja coincide.' : 'Todavía no hay hojas.' }}
                             </p>
 
                             <p class="mt-auto pt-10 text-[9px] uppercase tracking-[0.3em] text-[#b3a385]">
@@ -283,7 +408,7 @@ function alGuardar() {
                             <Transition name="hoja" mode="out-in">
                                 <article v-if="actual" :key="actual.id" class="flex flex-1 flex-col">
                                     <p class="text-[9px] uppercase tracking-[0.3em] text-[#9a8a6d]">
-                                        Hoja {{ indiceActual + 1 }} de {{ historias.length }}
+                                        Hoja {{ indiceActual + 1 }} de {{ visibles.length }}
                                     </p>
 
                                     <h2 class="mt-5 font-serif text-3xl leading-tight font-light text-[#2f2a22] sm:text-4xl">
@@ -307,7 +432,7 @@ function alGuardar() {
                                             type="button"
                                             class="ml-auto text-[#a08e6f] transition-colors hover:text-[#8b2f2f]"
                                             aria-label="Borrar hoja"
-                                            @click="pedirBorrado(actual)"
+                                            @click="pedirBorrado([actual])"
                                         >
                                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                                                 <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
@@ -318,10 +443,10 @@ function alGuardar() {
 
                                 <div v-else key="vacio" class="flex flex-1 flex-col items-center justify-center py-20 text-center">
                                     <p class="font-serif text-2xl font-light italic text-[#6b604c]">
-                                        El libro está en blanco
+                                        {{ busqueda ? 'Ninguna hoja coincide' : 'El libro está en blanco' }}
                                     </p>
                                     <p class="mt-3 text-sm text-[#8a7a5f]">
-                                        Pulsa en “Escribir” para añadir la primera hoja.
+                                        {{ busqueda ? 'Prueba con otra palabra, un autor o un año.' : 'Pulsa en “Escribir” para añadir la primera hoja.' }}
                                     </p>
                                 </div>
                             </Transition>
@@ -332,7 +457,7 @@ function alGuardar() {
                 <!-- Pasar hojas / cerrar -->
                 <div class="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[10px] uppercase tracking-[0.3em] text-white/50">
                     <button
-                        v-if="historias.length > 1"
+                        v-if="visibles.length > 1"
                         type="button"
                         class="transition-colors hover:text-white"
                         @click="irA(indiceActual - 1)"
@@ -349,7 +474,7 @@ function alGuardar() {
                     </button>
 
                     <button
-                        v-if="historias.length > 1"
+                        v-if="visibles.length > 1"
                         type="button"
                         class="transition-colors hover:text-white"
                         @click="irA(indiceActual + 1)"
@@ -379,11 +504,11 @@ function alGuardar() {
                     </span>
 
                     <h2 class="mt-5 font-serif text-xl font-light text-white/90">
-                        ¿Arrancar esta hoja del libro?
+                        {{ confirmacion.length === 1 ? '¿Arrancar esta hoja del libro?' : `¿Arrancar ${confirmacion.length} hojas del libro?` }}
                     </h2>
 
-                    <p class="mt-2 font-serif text-sm italic text-white/40">
-                        «{{ confirmacion.titulo }}»
+                    <p v-if="confirmacion.length === 1" class="mt-2 font-serif text-sm italic text-white/40">
+                        «{{ confirmacion[0].titulo }}»
                     </p>
 
                     <div class="mt-7 flex items-center justify-center gap-3">

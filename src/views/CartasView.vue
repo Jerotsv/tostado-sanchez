@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
+import { coincide, terminosDe } from '../lib/buscar'
 import EscribirCarta from '../components/EscribirCarta.vue'
 import Cabecera from '../components/Cabecera.vue'
+import Buscador from '../components/Buscador.vue'
 
 defineProps({
     nombre: { type: String, default: '' },
@@ -20,6 +22,27 @@ const esAdmin = ref(false)
 const usuarioId = ref(null)
 const confirmacion = ref(null)
 const borrando = ref(false)
+const busqueda = ref('')
+const cantidad = ref(12)
+const modoSeleccion = ref(false)
+const seleccionados = ref([])
+const cantidadSeleccionada = computed(() => seleccionados.value.length)
+
+const mostradas = computed(() => filtradas.value.slice(0, cantidad.value))
+const hayMas = computed(() => filtradas.value.length > mostradas.value.length)
+
+watch(busqueda, () => {
+    cantidad.value = 12
+})
+
+const filtradas = computed(() => {
+    const terminos = terminosDe(busqueda.value)
+    if (!terminos.length) return cartas.value
+
+    return cartas.value.filter((carta) =>
+        coincide(terminos, [carta.titulo, carta.autor, carta.destinatario].join(' ')),
+    )
+})
 
 onMounted(preparar)
 
@@ -44,20 +67,32 @@ async function cargar() {
     cargando.value = true
     error.value = ''
 
-    const { data, error: fallo } = await supabase
-        .from('cartas')
-        .select('*')
-        .eq('tipo', 'carta')
-        .order('fecha', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false })
+    const tamano = 1000
+    let desde = 0
+    const todo = []
 
-    if (fallo) {
-        error.value = fallo.message
-        cargando.value = false
-        return
+    while (true) {
+        const { data, error: fallo } = await supabase
+            .from('cartas')
+            .select('*')
+            .eq('tipo', 'carta')
+            .order('fecha', { ascending: false, nullsFirst: false })
+            .order('created_at', { ascending: false })
+            .range(desde, desde + tamano - 1)
+
+        if (fallo) {
+            error.value = fallo.message
+            cargando.value = false
+            return
+        }
+
+        todo.push(...(data ?? []))
+
+        if (!data || data.length < tamano) break
+        desde += tamano
     }
 
-    cartas.value = data ?? []
+    cartas.value = todo
     cargando.value = false
 }
 
@@ -74,27 +109,44 @@ function formatearFecha(valor, corto = false) {
 }
 
 function abrir(carta) {
+    if (modoSeleccion.value) {
+        alternarSeleccion(carta.id)
+        return
+    }
     leyendo.value = carta
+}
+
+function alternarSeleccion(id) {
+    seleccionados.value = seleccionados.value.includes(id)
+        ? seleccionados.value.filter((valor) => valor !== id)
+        : [...seleccionados.value, id]
+}
+
+function alternarModo() {
+    modoSeleccion.value = !modoSeleccion.value
+    seleccionados.value = []
 }
 
 function puedeBorrar(carta) {
     return esAdmin.value || (!!usuarioId.value && carta.escrito_por === usuarioId.value)
 }
 
-function pedirBorrado(carta) {
-    if (borrando.value) return
-    confirmacion.value = carta
+function pedirBorrado(cartasSeleccionadas) {
+    if (borrando.value || !cartasSeleccionadas?.length) return
+    confirmacion.value = cartasSeleccionadas
 }
 
 async function confirmarBorrado() {
-    if (!confirmacion.value || borrando.value) return
+    if (!confirmacion.value?.length || borrando.value) return
 
     borrando.value = true
+
+    const ids = confirmacion.value.map((carta) => carta.id)
 
     const { error: fallo } = await supabase
         .from('cartas')
         .delete()
-        .eq('id', confirmacion.value.id)
+        .in('id', ids)
 
     borrando.value = false
 
@@ -105,7 +157,13 @@ async function confirmarBorrado() {
     }
 
     confirmacion.value = null
-    leyendo.value = null
+    seleccionados.value = []
+    modoSeleccion.value = false
+
+    if (leyendo.value && ids.includes(leyendo.value.id)) {
+        leyendo.value = null
+    }
+
     await cargar()
 }
 </script>
@@ -127,14 +185,47 @@ async function confirmarBorrado() {
         >
             <template #acciones>
                 <button
+                    v-if="esAdmin"
                     type="button"
-                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night"
+                    class="flex items-center gap-2 rounded-full border border-white/25 px-3 py-2 text-[10px] uppercase tracking-[0.25em] transition-all sm:px-4"
+                    :class="modoSeleccion ? 'bg-white text-night' : 'bg-white/5 text-white/70 hover:bg-white hover:text-night'"
+                    :aria-label="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
+                    :title="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
+                    @click="alternarModo"
+                >
+                    <svg v-if="!modoSeleccion" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <path d="M5 5l14 14M19 5 5 19" stroke-linecap="round" />
+                    </svg>
+                    <span class="hidden sm:inline">{{ modoSeleccion ? 'Cancelar' : 'Seleccionar' }}</span>
+                </button>
+
+                <button
+                    v-if="esAdmin && cantidadSeleccionada"
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-rojo/50 bg-rojo/15 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-rojo/90 transition-all hover:bg-rojo hover:text-white sm:px-4"
+                    @click="pedirBorrado(cartas.filter((carta) => seleccionados.includes(carta.id)))"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span class="hidden sm:inline">Borrar</span>
+                    ({{ cantidadSeleccionada }})
+                </button>
+
+                <button
+                    v-if="!modoSeleccion"
+                    type="button"
+                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night sm:px-4"
                     @click="escribiendo = true"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                         <path d="M4 20h4l10-10a2.8 2.8 0 10-4-4L4 16v4z" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    Escribir
+                    <span class="hidden sm:inline">Escribir</span>
                 </button>
             </template>
         </Cabecera>
@@ -155,55 +246,101 @@ async function confirmarBorrado() {
                 </p>
             </div>
 
-            <div v-else class="mx-auto grid max-w-5xl gap-8 sm:grid-cols-2 lg:grid-cols-3">
-                <button
-                    v-for="carta in cartas"
-                    :key="carta.id"
-                    type="button"
-                    class="group block w-full text-left"
-                    @click="abrir(carta)"
+            <template v-else>
+                <div class="mx-auto mb-8 flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <Buscador v-model="busqueda" marcador="Buscar por título, autor o destinatario…" />
+
+                    <p class="text-[10px] uppercase tracking-[0.3em] text-white/35">
+                        {{ filtradas.length }} de {{ cartas.length }}
+                    </p>
+                </div>
+
+                <div v-if="!filtradas.length" class="mx-auto max-w-md py-20 text-center">
+                    <p class="font-serif text-2xl font-light text-white/70">
+                        Nada coincide con “{{ busqueda }}”
+                    </p>
+                    <p class="mt-3 text-sm text-white/40">Prueba con otra palabra, un autor o un año.</p>
+                </div>
+
+                <div
+                    v-else
+                    class="mx-auto grid max-w-6xl gap-6 sm:grid-cols-2 sm:gap-7 lg:grid-cols-3 xl:grid-cols-4"
                 >
-                    <span class="sobre relative block aspect-3/2 w-full">
-                        <span class="sobre__hoja absolute inset-x-4 top-4 bottom-4 rounded-sm"></span>
-
-                        <span class="sobre__frente absolute inset-0 rounded-md"></span>
-
-                        <span class="sobre__solapa"></span>
-
-                        <span class="sobre__sello" aria-hidden="true">
-                            <img
-                                src="/sello-arbol.svg"
-                                alt=""
-                                class="h-[86%] w-[86%] opacity-90"
-                            />
-                        </span>
-
-                        <span class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4">
-                            <span class="min-w-0">
-                                <span class="block text-[8px] uppercase tracking-[0.28em] text-[#8a7a5f]">
-                                    De
-                                </span>
-                                <span class="mt-0.5 block truncate font-serif text-sm italic text-[#3a3226]">
-                                    {{ carta.autor || 'Anónimo' }}
-                                </span>
+                    <button
+                        v-for="carta in mostradas"
+                        :key="carta.id"
+                        type="button"
+                        class="group block w-full text-left"
+                        @click="abrir(carta)"
+                    >
+                        <span
+                            class="sobre relative block aspect-3/2 w-full rounded-md transition-shadow"
+                            :class="seleccionados.includes(carta.id) ? 'ring-2 ring-white/70 ring-offset-2 ring-offset-night/40' : ''"
+                        >
+                            <span
+                                v-if="esAdmin && (modoSeleccion || seleccionados.includes(carta.id))"
+                                class="absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-[#c9ae76]/70 transition-colors"
+                                :class="seleccionados.includes(carta.id) ? 'bg-[#8b2f2f] text-white' : 'bg-night/50 text-transparent'"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                    <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
                             </span>
 
-                            <span class="min-w-0 text-right">
-                                <span class="block text-[8px] uppercase tracking-[0.28em] text-[#8a7a5f]">
-                                    Para
+                            <span class="sobre__hoja absolute inset-x-4 top-4 bottom-4 rounded-sm"></span>
+
+                            <span class="sobre__frente absolute inset-0 rounded-md"></span>
+
+                            <span class="sobre__solapa"></span>
+
+                            <span class="sobre__sello" aria-hidden="true">
+                                <img
+                                    src="/sello-arbol.svg"
+                                    alt=""
+                                    class="h-[86%] w-[86%] opacity-90"
+                                />
+                            </span>
+
+                            <span class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4">
+                                <span class="min-w-0">
+                                    <span class="block text-[8px] uppercase tracking-[0.28em] text-[#8a7a5f]">
+                                        De
+                                    </span>
+                                    <span class="mt-0.5 block truncate font-serif text-sm italic text-[#3a3226]">
+                                        {{ carta.autor || 'Anónimo' }}
+                                    </span>
                                 </span>
-                                <span class="mt-0.5 block truncate font-serif text-sm italic text-[#3a3226]">
-                                    {{ carta.destinatario || 'la familia' }}
+
+                                <span class="min-w-0 text-right">
+                                    <span class="block text-[8px] uppercase tracking-[0.28em] text-[#8a7a5f]">
+                                        Para
+                                    </span>
+                                    <span class="mt-0.5 block truncate font-serif text-sm italic text-[#3a3226]">
+                                        {{ carta.destinatario || 'la familia' }}
+                                    </span>
                                 </span>
                             </span>
                         </span>
-                    </span>
 
-                    <span class="mt-4 block font-serif text-lg font-light text-white/80 transition-colors group-hover:text-white">
-                        {{ carta.titulo }}
-                    </span>
-                </button>
-            </div>
+                        <span class="mt-4 block font-serif text-lg font-light text-white/80 transition-colors group-hover:text-white">
+                            {{ carta.titulo }}
+                        </span>
+                    </button>
+                </div>
+
+                <div v-if="hayMas" class="mt-10 flex flex-col items-center gap-2">
+                    <button
+                        type="button"
+                        class="rounded-full border border-white/20 bg-white/5 px-7 py-2.5 text-[10px] uppercase tracking-[0.3em] text-white/70 transition-colors hover:bg-white hover:text-night"
+                        @click="cantidad += 12"
+                    >
+                        Cargar más
+                    </button>
+                    <p class="text-[9px] uppercase tracking-[0.3em] text-white/25">
+                        {{ filtradas.length - mostradas.length }} más
+                    </p>
+                </div>
+            </template>
         </div>
 
         <!-- Lector -->
@@ -226,7 +363,7 @@ async function confirmarBorrado() {
                                     type="button"
                                     class="text-[#a08e6f] transition-colors hover:text-[#8b2f2f]"
                                     aria-label="Borrar"
-                                    @click="pedirBorrado(leyendo)"
+                                    @click="pedirBorrado([leyendo])"
                                 >
                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                                         <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
@@ -283,11 +420,11 @@ async function confirmarBorrado() {
                     </span>
 
                     <h2 class="mt-5 font-serif text-xl font-light text-white/90">
-                        ¿Borrar esta carta?
+                        {{ confirmacion.length === 1 ? '¿Borrar esta carta?' : `¿Borrar ${confirmacion.length} cartas?` }}
                     </h2>
 
-                    <p class="mt-2 font-serif text-sm italic text-white/40">
-                        «{{ confirmacion.titulo }}»
+                    <p v-if="confirmacion.length === 1" class="mt-2 font-serif text-sm italic text-white/40">
+                        «{{ confirmacion[0].titulo }}»
                     </p>
 
                     <div class="mt-7 flex items-center justify-center gap-3">
