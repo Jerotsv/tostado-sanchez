@@ -79,13 +79,13 @@ async function salir() {
                 <slot name="acciones" />
 
                 <span
-                    class="hidden max-w-40 truncate text-[10px] uppercase tracking-[0.3em] text-white/70 sm:block"
+                    class="block max-w-16 truncate text-[10px] uppercase tracking-[0.3em] text-white/70 sm:max-w-40"
                     :title="email"
                 >
                     {{ nombre }}
                 </span>
 
-                <span class="hidden h-3 w-px bg-white/20 sm:block"></span>
+                <span class="h-3 w-px bg-white/20"></span>
 
                 <button
                     type="button"

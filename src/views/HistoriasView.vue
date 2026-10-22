@@ -415,11 +415,11 @@ function alGuardar() {
 <style scoped>
 .portada {
     background:
-        radial-gradient(120% 80% at 30% 0%, rgba(120, 100, 70, 0.28) 0%, transparent 55%),
-        linear-gradient(120deg, #3d352b 0%, #241f19 45%, #120f0c 100%);
+        radial-gradient(120% 80% at 30% 0%, rgba(120, 162, 215, 0.38) 0%, transparent 55%),
+        linear-gradient(120deg, #33536f 0%, #203a52 45%, #101f2e 100%);
     box-shadow:
         0 50px 90px -40px rgba(0, 0, 0, 0.95),
-        inset 0 0 0 1px rgba(196, 179, 148, 0.22),
+        inset 0 0 0 1px rgba(150, 178, 214, 0.22),
         inset -10px 0 22px -12px rgba(0, 0, 0, 0.85);
     transform: perspective(1200px) rotateY(-5deg);
     transition:
@@ -431,7 +431,7 @@ function alGuardar() {
     transform: perspective(1200px) rotateY(-1deg) translateY(-4px);
     box-shadow:
         0 60px 110px -45px rgba(0, 0, 0, 1),
-        inset 0 0 0 1px rgba(196, 179, 148, 0.3),
+        inset 0 0 0 1px rgba(150, 178, 214, 0.3),
         inset -10px 0 22px -12px rgba(0, 0, 0, 0.85);
 }
 
@@ -467,10 +467,10 @@ function alGuardar() {
     inset: -10px;
     border-radius: 5px;
     background:
-        linear-gradient(150deg, #3a3229 0%, #221d18 45%, #120f0c 100%);
+        linear-gradient(150deg, #33506e 0%, #1d3345 45%, #0d1a26 100%);
     box-shadow:
         0 50px 90px -40px rgba(0, 0, 0, 0.95),
-        inset 0 0 0 1px rgba(196, 179, 148, 0.18);
+        inset 0 0 0 1px rgba(150, 178, 214, 0.24);
 }
 
 @media (min-width: 768px) {
@@ -486,7 +486,7 @@ function alGuardar() {
     border-radius: 2px;
     background: linear-gradient(180deg, #fbf5e7 0%, #f5ebd6 55%, #eddfc4 100%);
     box-shadow:
-        inset 0 0 70px rgba(140, 110, 60, 0.14),
+        inset 0 0 70px rgba(90, 112, 145, 0.12),
         0 2px 0 rgba(255, 255, 255, 0.6) inset;
 }
 
@@ -507,11 +507,11 @@ function alGuardar() {
         transform: translateX(-50%);
         background: linear-gradient(
             90deg,
-            rgba(120, 95, 55, 0) 0%,
-            rgba(120, 95, 55, 0.16) 32%,
-            rgba(90, 70, 40, 0.32) 50%,
-            rgba(120, 95, 55, 0.16) 68%,
-            rgba(120, 95, 55, 0) 100%
+            rgba(90, 112, 145, 0) 0%,
+            rgba(90, 112, 145, 0.16) 32%,
+            rgba(60, 80, 105, 0.30) 50%,
+            rgba(90, 112, 145, 0.16) 68%,
+            rgba(90, 112, 145, 0) 100%
         );
         pointer-events: none;
     }
@@ -534,11 +534,11 @@ function alGuardar() {
 }
 
 .libro__hoja--izq {
-    box-shadow: inset -30px 0 34px -30px rgba(80, 60, 30, 0.55);
+    box-shadow: inset -30px 0 34px -30px rgba(60, 80, 105, 0.5);
 }
 
 .libro__hoja--der {
-    box-shadow: inset 30px 0 34px -30px rgba(80, 60, 30, 0.55);
+    box-shadow: inset 30px 0 34px -30px rgba(60, 80, 105, 0.5);
 }
 
 .texto {

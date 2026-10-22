@@ -165,34 +165,47 @@ function formatearFecha(valor) {
                 <button
                     v-if="esAdmin"
                     type="button"
-                    class="hidden rounded-full border border-white/25 px-4 py-2 text-[10px] uppercase tracking-[0.25em] transition-all sm:block"
+                    class="flex items-center gap-2 rounded-full border border-white/25 px-3 py-2 text-[10px] uppercase tracking-[0.25em] transition-all sm:px-4"
                     :class="modoSeleccion ? 'bg-white text-night' : 'bg-white/5 text-white/70 hover:bg-white hover:text-night'"
+                    :aria-label="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
+                    :title="modoSeleccion ? 'Cancelar selección' : 'Seleccionar'"
                     @click="alternarModo"
                 >
-                    {{ modoSeleccion ? 'Cancelar' : 'Seleccionar' }}
+                    <svg v-if="!modoSeleccion" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        <path d="M5 5l14 14M19 5 5 19" stroke-linecap="round" />
+                    </svg>
+                    <span class="hidden sm:inline">{{ modoSeleccion ? 'Cancelar' : 'Seleccionar' }}</span>
                 </button>
 
                 <button
                     v-if="esAdmin && cantidadSeleccionada"
                     type="button"
-                    class="flex items-center gap-2 rounded-full border border-rojo/50 bg-rojo/15 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-rojo/90 transition-all hover:bg-rojo hover:text-white"
+                    class="flex items-center gap-2 rounded-full border border-rojo/50 bg-rojo/15 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-rojo/90 transition-all hover:bg-rojo hover:text-white sm:px-4"
                     @click="pedirBorrado([...seleccionados])"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                         <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    Borrar ({{ cantidadSeleccionada }})
+                    <span class="hidden sm:inline">Borrar</span>
+                    ({{ cantidadSeleccionada }})
                 </button>
 
                 <button
+                    v-if="!modoSeleccion"
                     type="button"
-                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night"
+                    class="flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-3 py-2 text-[10px] uppercase tracking-[0.25em] text-white/80 transition-all hover:bg-white hover:text-night sm:px-4"
+                    aria-label="Añadir recuerdos"
+                    title="Añadir recuerdos"
                     @click="modalAbierto = true"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M12 5v14M5 12h14" stroke-linecap="round" />
                     </svg>
-                    Añadir
+                    <span class="hidden sm:inline">Añadir</span>
                 </button>
             </template>
         </Cabecera>
