@@ -1,0 +1,27 @@
+name: Mantener Supabase despierto
+
+on:
+  schedule:
+    # Todos los días a las 06:00 UTC (08:00 en España en verano)
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar Supabase
+        run: |
+          URL="${{ secrets.SUPABASE_URL || 'https://fcvgopfzphjacwpyowcl.supabase.co' }}"
+          CLAVE="${{ secrets.SUPABASE_KEY || 'sb_publishable_wuBGXRbVU5jpvtaSW1sLiQ_9xp6vrX7' }}"
+
+          echo "Base de datos:"
+          curl -s -o /dev/null -w '%{http_code}\n' \
+            "$URL/rest/v1/profiles?select=id&limit=1" \
+            -H "apikey: $CLAVE" \
+            -H "Authorization: Bearer $CLAVE"
+
+          echo "Auth:"
+          curl -s -o /dev/null -w '%{http_code}\n' \
+            "$URL/auth/v1/health" \
+            -H "apikey: $CLAVE"
