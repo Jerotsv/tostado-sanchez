@@ -8,4 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Avisar a Netlify
-        run: curl -s -X POST -d '{}' https://api.netlify.com/build_hooks/6ad8e09a2f59ae28095228e6
+        run: |
+          if [ -z "${{ secrets.NETLIFY_BUILD_HOOK }}" ]; then
+            echo "Falta el secret NETLIFY_BUILD_HOOK en el repositorio."
+            exit 1
+          fi
+          curl -s -X POST -d '{}' "${{ secrets.NETLIFY_BUILD_HOOK }}"
