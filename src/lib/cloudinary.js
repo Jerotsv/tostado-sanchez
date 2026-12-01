@@ -2,7 +2,24 @@ const CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
 const PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
 const BASE = `https://res.cloudinary.com/${CLOUD}`
 
+const MAX_IMAGEN = 25 * 1024 * 1024
+const MAX_VIDEO = 150 * 1024 * 1024
+
+function esVideo(archivo) {
+    return archivo.type?.startsWith('video/') ?? false
+}
+
 export function subirACloudinary(archivo, alProgresar) {
+    const limite = esVideo(archivo) ? MAX_VIDEO : MAX_IMAGEN
+    const maxMb = Math.round(limite / (1024 * 1024))
+
+    if (archivo.size > limite) {
+        const pesaMb = (archivo.size / (1024 * 1024)).toFixed(1)
+        return Promise.reject(
+            new Error(`"${archivo.name}" pesa ${pesaMb} MB y el máximo es ${maxMb} MB.`),
+        )
+    }
+
     return new Promise((resolve, reject) => {
         const datos = new FormData()
         datos.append('file', archivo)
