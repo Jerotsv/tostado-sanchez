@@ -2,7 +2,7 @@ name: Mantener Supabase despierto
 
 on:
   schedule:
-    # Todos los días a las 06:00 UTC (08:00 en España en verano)
+    # Todos los días a las 06:00 UTC (GitHub puede retrasarlo un poco)
     - cron: '0 6 * * *'
   workflow_dispatch:
 
@@ -13,15 +13,18 @@ jobs:
       - name: Consultar Supabase
         run: |
           URL="${{ secrets.SUPABASE_URL || 'https://fcvgopfzphjacwpyowcl.supabase.co' }}"
-          CLAVE="${{ secrets.SUPABASE_KEY || 'sb_publishable_wuBGXRbVU5jpvtaSW1sLiQ_9xp6vrX7' }}"
+          CLAVE="${{ secrets.SUPABASE_SERVICE_KEY || secrets.SUPABASE_KEY || 'sb_publishable_wuBGXRbVU5jpvtaSW1sLiQ_9xp6vrX7' }}"
 
-          echo "Base de datos:"
-          curl -s -o /dev/null -w '%{http_code}\n' \
+          CODIGO=$(curl -s -m 30 -o /tmp/respuesta.txt -w '%{http_code}' \
             "$URL/rest/v1/profiles?select=id&limit=1" \
             -H "apikey: $CLAVE" \
-            -H "Authorization: Bearer $CLAVE"
+            -H "Authorization: Bearer $CLAVE")
 
-          echo "Auth:"
-          curl -s -o /dev/null -w '%{http_code}\n' \
-            "$URL/auth/v1/health" \
-            -H "apikey: $CLAVE"
+          echo "HTTP $CODIGO"
+          head -c 200 /tmp/respuesta.txt
+          echo
+
+          if [ "$CODIGO" -ge 400 ]; then
+            echo "Supabase no ha respondido bien. ¿Está pausado o falta el secret SUPABASE_SERVICE_KEY?"
+            exit 1
+          fi
